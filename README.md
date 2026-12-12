@@ -5,6 +5,7 @@ Demo for "Building Ultra-Fast AI Apps: Cerebras Inference Meets AWS", AWS Commun
 | File | What it is |
 |---|---|
 | `bench.py` | Runs on your laptop: streams one answer and prints time to first token and tokens/sec |
+| `show.py` | Turns the Lambda JSON into the same kind of text: the answer, then tokens/sec |
 | `template.yaml` | CloudFormation: creates everything on AWS in one step (recommended) |
 | `lambda_function.py` | The same Lambda code as a separate file, if you set it up by hand |
 
@@ -48,13 +49,19 @@ Paste the FunctionUrl from the stack Outputs, then call it.
 
     # macOS / Linux
     export FUNCTION_URL="https://xxxx.lambda-url.region.on.aws/"
-    curl -s "$FUNCTION_URL" -H "Content-Type: application/json" -d '{"prompt":"Plan a 3-day trip to Sylhet"}'
+    curl -s "$FUNCTION_URL" -H "Content-Type: application/json" -d '{"prompt":"Plan a 3-day trip to Sylhet"}' | python show.py
 
     # Windows PowerShell
     $env:FUNCTION_URL = "https://xxxx.lambda-url.region.on.aws/"
-    Invoke-RestMethod -Method Post -Uri $env:FUNCTION_URL -ContentType "application/json" -Body '{"prompt":"Plan a 3-day trip to Sylhet"}'
+    $r = Invoke-RestMethod -Method Post -Uri $env:FUNCTION_URL -ContentType "application/json" -Body '{"prompt":"Plan a 3-day trip to Sylhet"}'
+    $r.answer
+    Write-Host "`n--- results ---"
+    Write-Host "model:                    $($r.model)"
+    Write-Host "total time:               $($r.seconds) s"
+    Write-Host "completion tokens:        $($r.completion_tokens)"
+    Write-Host "end-to-end tokens/sec:    $($r.tokens_per_sec)"
 
-The response has `answer`, `seconds` and `tokens_per_sec`. The same numbers go to CloudWatch Logs
+`curl` alone prints one JSON line, so the itinerary shows up as `\n` instead of paragraphs. `show.py` prints the answer with real line breaks, then model, time, and tokens/sec. The same numbers go to CloudWatch Logs
 (Lambda → the function → Monitor → View CloudWatch logs).
 ![alt text](Images/image-10.png)
 
