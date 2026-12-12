@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "AWS Community Day Bangladesh 2026 demo: Lambda + function URL calling Cerebras Inference. Delete the stack after the talk."
+
+Parameters:
+  CerebrasApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 10
+    Description: "Your Cerebras API key from cloud.cerebras.ai (stored in Secrets Manager, never shown)"
+  ModelId:
+    Type: String
+    Default: "qwen-3.8-27b"
+    Description: "Cerebras model ID from the Cerebras model catalog"
+
+Resources:
+  CerebrasKeySecret:
+    Type: "AWS::SecretsManager::Secret"
+    Properties:
+      Description: "Cerebras API key for the Community Day demo"
+      SecretString: {"Ref": "CerebrasApiKey"}
+
+  DemoRole:
+    Type: "AWS::IAM::Role"
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: "sts:AssumeRole"
+      ManagedPolicyArns:
+        - "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: ReadCerebrasKeyOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "secretsmanager:GetSecretValue"
+                Resource: {"Ref": "CerebrasKeySecret"}
+
+  DemoFunction:
+    Type: "AWS::Lambda::Function"
+    Properties:
+      Description: "Sends a prompt to Cerebras and returns the answer with timing"
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 256
+      Role: {"Fn::GetAtt": ["DemoRole", "Arn"]}
+      Environment:
+        Variables:
+          SECRET_ID: {"Ref": "CerebrasKeySecret"}
+          MODEL: {"Ref": "ModelId"}
+      Code:
+        ZipFile: |
+          import json, os, time, urllib.error, urllib.request
+          import boto3
+          API_URL = "https://api.cerebras.ai/v1/chat/completions"
+          _key = None
+          def _api_key():
+              global _key
+              if _key is None:
+                  _key = boto3.client("secretsmanager").get_secret_value(
+                      SecretId=os.environ["SECRET_ID"])["SecretString"].strip()
+              return _key
+          def handler(event, context):
+              try:
+                  prompt = json.loads(event.get("body") or "{}").get("prompt", "Hello!")
+              except json.JSONDecodeError:
+                  return {"statusCode": 400, "body": json.dumps({"error": "Body must be JSON: {\"prompt\": \"...\"}"})}
+              payload = {"model": os.environ.get("MODEL", "qwen-3.8-27b"),
+                         "messages": [{"role": "user", "content": prompt}]}
+              req = urllib.request.Request(API_URL, data=json.dumps(payload).encode(), headers={
+                  "Authorization": "Bearer " + _api_key(),
+                  "Content-Type": "application/json",
+                  "User-Agent": "aws-community-day-demo/1.0"})
+              t0 = time.time()
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      out = json.load(r)
+              except urllib.error.HTTPError as e:
+                  return {"statusCode": e.code, "body": json.dumps({"error": e.read().decode(errors="replace")})}
+              secs = time.time() - t0
+              tokens = (out.get("usage") or {}).get("completion_tokens", 0)
+              result = {"answer": out["choices"][0]["message"]["content"], "model": payload["model"],
+                        "completion_tokens": tokens, "seconds": round(secs, 2),
+                        "tokens_per_sec": round(tokens / secs) if secs > 0 and tokens else None}
+              print(json.dumps({k: v for k, v in result.items() if k != "answer"}))
+              return {"statusCode": 200, "headers": {"Content-Type": "application/json"}, "body": json.dumps(result)}
+
+  DemoFunctionUrl:
+    Type: "AWS::Lambda::Url"
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: {"Fn::GetAtt": ["DemoFunction", "Arn"]}
+
+  PublicUrlInvokePermission:
+    Type: "AWS::Lambda::Permission"
+    Properties:
+      FunctionName: {"Ref": "DemoFunction"}
+      Action: "lambda:InvokeFunctionUrl"
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  PublicInvokeViaUrlPermission:
+    Type: "AWS::Lambda::Permission"
+    Properties:
+      FunctionName: {"Ref": "DemoFunction"}
+      Action: "lambda:InvokeFunction"
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  FunctionUrl:
+    Description: "Call this with: curl -s <url> -d '{\"prompt\":\"...\"}'"
+    Value: {"Fn::GetAtt": ["DemoFunctionUrl", "FunctionUrl"]}
