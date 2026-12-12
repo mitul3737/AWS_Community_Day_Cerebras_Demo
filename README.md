@@ -20,26 +20,26 @@ Demo for "Building Ultra-Fast AI Apps: Cerebras Inference Meets AWS", AWS Commun
     python bench.py "Plan a 3-day trip to Sylhet"
 
 Run the command in the terminal.
-![alt text](images/image-11.png)
+![alt text](Images/image-11.png)
 ## 2. Set up AWS in one step (CloudFormation, about 3 minutes)
 1. AWS Console → choose a Region (for example Asia Pacific (Singapore)) → CloudFormation → Create stack → With new resources.
 2. Upload a template file → `template.yaml` → Next.
 
-![alt text](images/image.png)
+![alt text](Images/image.png)
 3. Stack name: `cerebras-demo`. Paste your Cerebras API key in **CerebrasApiKey** (hidden, stored in Secrets Manager). Leave ModelId or change it.
 
 
-![alt text](images/image-1.png)
-![alt text](images/image-2.png)
+![alt text](Images/image-1.png)
+![alt text](Images/image-2.png)
 
 4. Next → Next → tick "I acknowledge that AWS CloudFormation might create IAM resources" → Submit.
-![alt text](images/image-3.png) 
-![alt text](images/image-4.png)
-![alt text](images/image-5.png)
+![alt text](Images/image-3.png) 
+![alt text](Images/image-4.png)
+![alt text](Images/image-5.png)
 
 5. When the status is CREATE_COMPLETE, open the **Outputs** tab and copy **FunctionUrl**.
-![alt text](images/image-6.png)
-![alt text](images/image-8.png)
+![alt text](Images/image-6.png)
+![alt text](Images/image-8.png)
 
 It creates: a Secrets Manager secret (your key), an IAM role that can read only that secret, the Lambda function, and a public function URL.
 
@@ -56,7 +56,7 @@ Paste the FunctionUrl from the stack Outputs, then call it.
 
 The response has `answer`, `seconds` and `tokens_per_sec`. The same numbers go to CloudWatch Logs
 (Lambda → the function → Monitor → View CloudWatch logs).
-![alt text](images/image-10.png)
+![alt text](Images/image-10.png)
 
 ## 4. After the talk: clean up
 CloudFormation → `cerebras-demo` → **Delete**. This removes the public URL, the function and the secret.
